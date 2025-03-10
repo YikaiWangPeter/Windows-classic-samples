@@ -142,3 +142,84 @@ void Placeholders::Create(
         throw;
     }
 }
+void Placeholders::CreateSinglePlaceholder(const std::wstring& serverPath)
+{
+    try
+    {
+        WIN32_FIND_DATA findData;
+        HANDLE hFile = FindFirstFileW(serverPath.c_str(), &findData);
+
+        if (hFile == INVALID_HANDLE_VALUE)
+        {
+            wprintf(L"Failed to find file for single placeholder creation: %s\n", serverPath.c_str());
+            return;
+        }
+        FindClose(hFile);
+
+        CF_PLACEHOLDER_CREATE_INFO cloudEntry;
+
+        const std::wstring serverRoot = ProviderFolderLocations::GetServerFolder();
+        const std::wstring clientRoot = ProviderFolderLocations::GetClientFolder();
+
+        std::wstring relativeName = serverPath.substr(serverRoot.length());
+        if (relativeName.front() == L'\\')
+        {
+            relativeName.erase(0, 1);
+        }
+        
+        std::wstring clientParentPath = clientRoot;
+        size_t lastSlash = relativeName.find_last_of(L'\\');
+        if (lastSlash != std::wstring::npos)
+        {
+            clientParentPath += L'\\' + relativeName.substr(0, lastSlash);
+        }
+
+        cloudEntry.FileIdentity = relativeName.c_str();
+        cloudEntry.FileIdentityLength = (DWORD)((relativeName.size() + 1) * sizeof(WCHAR));
+
+        cloudEntry.RelativeFileName = findData.cFileName;
+        cloudEntry.Flags = CF_PLACEHOLDER_CREATE_FLAG_MARK_IN_SYNC;
+        cloudEntry.FsMetadata.FileSize.QuadPart = ((ULONGLONG)findData.nFileSizeHigh << 32) + findData.nFileSizeLow;
+        cloudEntry.FsMetadata.BasicInfo.FileAttributes = findData.dwFileAttributes;
+        cloudEntry.FsMetadata.BasicInfo.CreationTime = Utilities::FileTimeToLargeInteger(findData.ftCreationTime);
+        cloudEntry.FsMetadata.BasicInfo.LastWriteTime = Utilities::FileTimeToLargeInteger(findData.ftLastWriteTime);
+        cloudEntry.FsMetadata.BasicInfo.LastAccessTime = Utilities::FileTimeToLargeInteger(findData.ftLastAccessTime);
+        cloudEntry.FsMetadata.BasicInfo.ChangeTime = Utilities::FileTimeToLargeInteger(findData.ftLastWriteTime);
+
+        if ((findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0)
+        {
+            cloudEntry.Flags |= CF_PLACEHOLDER_CREATE_FLAG_DISABLE_ON_DEMAND_POPULATION;
+            cloudEntry.FsMetadata.FileSize.QuadPart = 0;
+        }
+
+        try
+        {
+            wprintf(L"Creating single placeholder for %s\n", relativeName.c_str());
+            winrt::check_hresult(CfCreatePlaceholders(clientParentPath.c_str(), &cloudEntry, 1, CF_CREATE_FLAG_NONE, NULL));
+        }
+        catch (...)
+        {
+            wprintf(L"Failed to create single placeholder for %s with %08x\n", relativeName.c_str(), static_cast<HRESULT>(winrt::to_hresult()));
+            return;
+        }
+
+        try
+        {
+            winrt::StorageProviderItemProperty prop;
+            prop.Id(1);
+            prop.Value(L"Value1");
+            prop.IconResource(L"shell32.dll,-44");
+
+            wprintf(L"Applying custom state for %s\n", relativeName.c_str());
+            Utilities::ApplyCustomStateToPlaceholderFile(clientRoot.c_str(), relativeName.c_str(), prop);
+        }
+        catch (...)
+        {
+            wprintf(L"Failed to set custom state on single placeholder %s with %08x\n", relativeName.c_str(), static_cast<HRESULT>(winrt::to_hresult()));
+        }
+    }
+    catch (...)
+    {
+        wprintf(L"Could not create single cloud file placeholder with %08x\n", static_cast<HRESULT>(winrt::to_hresult()));
+    }
+}

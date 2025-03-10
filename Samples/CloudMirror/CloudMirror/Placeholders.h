@@ -6,6 +6,8 @@
 // Copyright (c) Microsoft Corporation. All rights reserved
 
 #pragma once
+#include <string>
+
 class Placeholders
 {
 public:
@@ -13,5 +15,7 @@ public:
         _In_ PCWSTR sourcePath,
         _In_ PCWSTR sourceSubDirstr,
         _In_ PCWSTR destPath);
+
+    static void CreateSinglePlaceholder(const std::wstring& serverPath);
 };
 

@@ -6,31 +6,17 @@
 // Copyright (c) Microsoft Corporation. All rights reserved
 
 #include "stdafx.h"
+#include <thread>
 
 //===============================================================
 // FakeCloudProvider
-//
-//   This is the top-level class that implements our fake
-//   cloud provider. It's the entry point ("Start") and
-//   the different facets of implementing a cloud provider
-//   are implemented in a bunch of helper classes. This
-//   helps keep the intent of each class crisp for easier
-//   digestion.
-//
-// Fakery Factor:
-//
-//   Most of it is usable as-is. You would want to avoid using
-//   the FileCopierWithProgress class and replace that with
-//   your own code that brings stuff down from a real cloud
-//   server and stores it on the client.
-//
-//   And the shutdown story will be different.
-//
+// ... (rest of the file header)
 //===============================================================
 
 // This key is used so that the table of callbacks below can be
 // registered/unregistered
 CF_CONNECTION_KEY FakeCloudProvider::s_transferCallbackConnectionKey;
+ServerWatcher FakeCloudProvider::s_serverWatcher;
 
 // This is a list of callbacks our fake provider support. This
 // class has the callback methods, which are then delegated to
@@ -62,6 +48,17 @@ bool FakeCloudProvider::Start(_In_opt_ LPCWSTR serverFolder, _In_opt_ LPCWSTR cl
         // Create the placeholders in the client folder so the user sees something
         Placeholders::Create(ProviderFolderLocations::GetServerFolder(), L"", ProviderFolderLocations::GetClientFolder());
         
+        // Initialize and start the server watcher in a background thread
+        s_serverWatcher.Initialize(ProviderFolderLocations::GetServerFolder(), OnServerFileChanges);
+        std::thread serverWatcherThread([]() {
+            try {
+                s_serverWatcher.ReadChangesAsync().get();
+            } catch(...) {
+                wprintf(L"Server watcher thread failed.\n");
+            }
+        });
+        serverWatcherThread.detach();
+
         // Stage 2: Running
         //--------------------------------------------------------------------------------------------
         // The file watcher loop for this sample will run until the user presses Ctrl-C.
@@ -85,7 +82,125 @@ bool FakeCloudProvider::Start(_In_opt_ LPCWSTR serverFolder, _In_opt_ LPCWSTR cl
     return result;
 }
 
+// Callback for the Server Watcher (Server-side changes)
+void FakeCloudProvider::OnServerFileChanges(
+    _In_ std::list<std::wstring>& changes,
+    _In_ DWORD action)
+{
+    const std::wstring serverRoot = ProviderFolderLocations::GetServerFolder();
+    const std::wstring clientRoot = ProviderFolderLocations::GetClientFolder();
+
+    switch (action)
+    {
+    case FILE_ACTION_ADDED:
+    {
+        wprintf(L"[Server Callback] Action: ADDED\n");
+        for (const auto& serverPath : changes)
+        {
+            wprintf(L"  -> Creating placeholder for %s\n", serverPath.c_str());
+            Placeholders::CreateSinglePlaceholder(serverPath);
+        }
+        break;
+    }
+    case FILE_ACTION_REMOVED:
+    {
+        wprintf(L"[Server Callback] Action: REMOVED\n");
+        for (const auto& serverPath : changes)
+        {
+            std::wstring relativePath = serverPath.substr(serverRoot.length());
+            if (relativePath.front() == L'\\')
+            {
+                relativePath.erase(0, 1);
+            }
+            std::wstring clientPath = clientRoot + L'\\' + relativePath;
+
+            wprintf(L"  -> Deleting placeholder %s\n", clientPath.c_str());
+            DWORD attrib = GetFileAttributesW(clientPath.c_str());
+            if (attrib != INVALID_FILE_ATTRIBUTES)
+            {
+                if (attrib & FILE_ATTRIBUTE_DIRECTORY)
+                {
+                    RemoveDirectoryW(clientPath.c_str());
+                }
+                else
+                {
+                    DeleteFileW(clientPath.c_str());
+                }
+            }
+        }
+        break;
+    }
+    case FILE_ACTION_MODIFIED:
+    {
+        wprintf(L"[Server Callback] Action: MODIFIED\n");
+        for (const auto& serverPath : changes)
+        {
+            std::wstring relativePath = serverPath.substr(serverRoot.length());
+            if (relativePath.front() == L'\\')
+            {
+                relativePath.erase(0, 1);
+            }
+            std::wstring clientPath = clientRoot + L'\\' + relativePath;
+
+            wprintf(L"  -> Updating placeholder %s\n", clientPath.c_str());
+
+            WIN32_FILE_ATTRIBUTE_DATA fileData;
+            if (GetFileAttributesExW(serverPath.c_str(), GetFileExInfoStandard, &fileData))
+            {
+                // Correct structure is CF_FS_METADATA
+                CF_FS_METADATA fsMetadata = {};
+                fsMetadata.BasicInfo.FileAttributes = fileData.dwFileAttributes;
+                fsMetadata.BasicInfo.CreationTime = Utilities::FileTimeToLargeInteger(fileData.ftCreationTime);
+                fsMetadata.BasicInfo.LastWriteTime = Utilities::FileTimeToLargeInteger(fileData.ftLastWriteTime);
+                fsMetadata.BasicInfo.LastAccessTime = Utilities::FileTimeToLargeInteger(fileData.ftLastAccessTime);
+                fsMetadata.BasicInfo.ChangeTime = Utilities::FileTimeToLargeInteger(fileData.ftLastWriteTime);
+                fsMetadata.FileSize.HighPart = fileData.nFileSizeHigh;
+                fsMetadata.FileSize.LowPart = fileData.nFileSizeLow;
+
+                try
+                {
+                     winrt::handle placeholder(CreateFileW(clientPath.c_str(), FILE_WRITE_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr));
+                     // Call CfUpdatePlaceholder with the pointer to fsMetadata
+                     winrt::check_hresult(CfUpdatePlaceholder(placeholder.get(), &fsMetadata, nullptr, 0, nullptr, 0, CF_UPDATE_FLAG_MARK_IN_SYNC, nullptr, nullptr));
+                }
+                catch(...)
+                {
+                    wprintf(L"    -> Failed to update placeholder: %08x\n", static_cast<HRESULT>(winrt::to_hresult()));
+                }
+            }
+        }
+        break;
+    }
+    case FILE_ACTION_RENAMED_OLD_NAME:
+    {
+        wprintf(L"[Server Callback] Action: RENAMED\n");
+        if (changes.size() == 2)
+        {
+            const std::wstring& oldServerPath = changes.front();
+            const std::wstring& newServerPath = changes.back();
+
+            std::wstring oldRelativePath = oldServerPath.substr(serverRoot.length());
+            if (oldRelativePath.front() == L'\\') { oldRelativePath.erase(0, 1); }
+            std::wstring oldClientPath = clientRoot + L'\\' + oldRelativePath;
+
+            std::wstring newRelativePath = newServerPath.substr(serverRoot.length());
+            if (newRelativePath.front() == L'\\') { newRelativePath.erase(0, 1); }
+            std::wstring newClientPath = clientRoot + L'\\' + newRelativePath;
+
+            wprintf(L"  -> Renaming %s to %s\n", oldClientPath.c_str(), newClientPath.c_str());
+            MoveFileW(oldClientPath.c_str(), newClientPath.c_str());
+        }
+        break;
+    }
+    default:
+        wprintf(L"[Server Callback] Action: UNKNOWN\n");
+        break;
+    }
+}
+
 // When the client needs to fetch data from the cloud, this method will be called.
+// ... (rest of the file)
+
 // The FakeMirrorDataMover class does the actual work of copying files from
 // the "cloud" to the "client" and updating the transfer status along the way.
 void CALLBACK FakeCloudProvider::OnFetchData(

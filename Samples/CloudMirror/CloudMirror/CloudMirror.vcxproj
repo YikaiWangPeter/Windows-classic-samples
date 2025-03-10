@@ -24,7 +24,7 @@
     <ProjectGuid>{93C711E5-7D66-45DC-9658-4323CE0892B0}</ProjectGuid>
     <Keyword>Win32Proj</Keyword>
     <RootNamespace>CloudMirror</RootNamespace>
-    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+    <WindowsTargetPlatformVersion>10.0.26100.0</WindowsTargetPlatformVersion>
     <CppWinRTEnabled>true</CppWinRTEnabled>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
@@ -106,6 +106,7 @@
     <ClInclude Include="ProviderFolderLocations.h" />
     <ClInclude Include="Placeholders.h" />
     <ClInclude Include="CloudProviderRegistrar.h" />
+    <ClInclude Include="ServerWatcher.h" />
     <ClInclude Include="ShellServices.h" />
     <ClInclude Include="MyStatusUISource.h" />
     <ClInclude Include="MyStatusUISourceFactory.h" />
@@ -126,6 +127,7 @@
     <ClCompile Include="ProviderFolderLocations.cpp" />
     <ClCompile Include="Placeholders.cpp" />
     <ClCompile Include="CloudProviderRegistrar.cpp" />
+    <ClCompile Include="ServerWatcher.cpp" />
     <ClCompile Include="ShellServices.cpp" />
     <ClCompile Include="Mirror.cpp" />
     <ClCompile Include="MyStatusUISource.cpp" />
