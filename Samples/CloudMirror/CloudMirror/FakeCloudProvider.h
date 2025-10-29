@@ -6,6 +6,8 @@
 // Copyright (c) Microsoft Corporation. All rights reserved
 
 #pragma once
+#include "ServerWatcher.h"
+
 class FakeCloudProvider
 {
 public:
@@ -25,8 +27,14 @@ private:
         _In_ CONST CF_CALLBACK_INFO* callbackInfo,
         _In_ CONST CF_CALLBACK_PARAMETERS* callbackParameters);
 
+    // Callback for the Server Watcher (Server-side changes)
+    static void OnServerFileChanges(
+        _In_ std::list<std::wstring>& changes,
+        _In_ DWORD action);
+
 private:
     static CF_CONNECTION_KEY s_transferCallbackConnectionKey;
     static CF_CALLBACK_REGISTRATION s_MirrorCallbackTable[];
+    static ServerWatcher s_serverWatcher; // Declare the server watcher
 };
 

@@ -98,6 +98,11 @@ void CloudProviderSyncRootWatcher::OnSyncRootFileChanges(_In_ std::list<std::wst
                 wprintf(L"Dehydrating file %s\n", path.c_str());
                 CfDehydratePlaceholder(placeholder.get(), offset, length, CF_DEHYDRATE_FLAG_NONE, NULL);
             }
+            else
+            {
+                wprintf(L"File %s is neither pinned nor unpinned, assuming it's a new file.\n", path.c_str());
+                // In a real provider, this is where you would trigger an upload of the new file.
+            }
         }
     }
 

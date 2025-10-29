@@ -6,6 +6,10 @@
 // Copyright (c) Microsoft Corporation. All rights reserved
 
 #pragma once
+#include <memory>
+#include <functional>
+#include <list>
+#include <string>
 
 class DirectoryWatcher
 {
@@ -19,7 +23,7 @@ private:
 
     winrt::handle _dir;
     std::wstring _path;
-    std::unique_ptr<FILE_NOTIFY_INFORMATION> _notify;
+    std::unique_ptr<char[]> _notify;
     OVERLAPPED _overlapped{};
     winrt::Windows::Foundation::IAsyncAction _readTask;
     std::function<void(std::list<std::wstring>&)> _callback;

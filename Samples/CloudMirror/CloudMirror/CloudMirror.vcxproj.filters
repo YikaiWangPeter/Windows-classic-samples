@@ -81,6 +81,9 @@
     <ClInclude Include="MyStorageProviderUICommand.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="ServerWatcher.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="ContextMenus.cpp">
@@ -135,6 +138,9 @@
       <Filter>Source Files\Provider</Filter>
     </ClCompile>
     <ClCompile Include="MyStorageProviderUICommand.cpp">
+      <Filter>Source Files\Provider</Filter>
+    </ClCompile>
+    <ClCompile Include="ServerWatcher.cpp">
       <Filter>Source Files\Provider</Filter>
     </ClCompile>
   </ItemGroup>

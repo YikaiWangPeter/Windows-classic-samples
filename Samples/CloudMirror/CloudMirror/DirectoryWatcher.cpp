@@ -17,7 +17,7 @@ void DirectoryWatcher::Initialize(
     _In_ std::function<void(std::list<std::wstring>&)> callback)
 {
     _path = path;
-    _notify.reset(reinterpret_cast<FILE_NOTIFY_INFORMATION*>(new char[c_bufferSize]));
+    _notify.reset(new char[c_bufferSize]);
 
     _callback = callback;
 
@@ -52,7 +52,10 @@ winrt::Windows::Foundation::IAsyncAction DirectoryWatcher::ReadChangesInternalAs
             _notify.get(),
             c_bufferSize,
             TRUE,
-            FILE_NOTIFY_CHANGE_ATTRIBUTES,
+            FILE_NOTIFY_CHANGE_ATTRIBUTES |
+            FILE_NOTIFY_CHANGE_FILE_NAME |
+            FILE_NOTIFY_CHANGE_DIR_NAME |
+            FILE_NOTIFY_CHANGE_LAST_WRITE,
             &returned,
             &_overlapped,
             nullptr));
@@ -69,9 +72,31 @@ winrt::Windows::Foundation::IAsyncAction DirectoryWatcher::ReadChangesInternalAs
         }
 
         std::list<std::wstring> result;
-        FILE_NOTIFY_INFORMATION* next = _notify.get();
+        FILE_NOTIFY_INFORMATION* next = reinterpret_cast<FILE_NOTIFY_INFORMATION*>(_notify.get());
         while (next != nullptr)
         {
+            switch (next->Action)
+            {
+            case FILE_ACTION_ADDED:
+                wprintf(L"[Client Watcher] File Added: %.*s\n", (int)(next->FileNameLength / sizeof(WCHAR)), next->FileName);
+                break;
+            case FILE_ACTION_REMOVED:
+                wprintf(L"[Client Watcher] File Removed: %.*s\n", (int)(next->FileNameLength / sizeof(WCHAR)), next->FileName);
+                break;
+            case FILE_ACTION_MODIFIED:
+                wprintf(L"[Client Watcher] File Modified: %.*s\n", (int)(next->FileNameLength / sizeof(WCHAR)), next->FileName);
+                break;
+            case FILE_ACTION_RENAMED_OLD_NAME:
+                wprintf(L"[Client Watcher] File Renamed (Old Name): %.*s\n", (int)(next->FileNameLength / sizeof(WCHAR)), next->FileName);
+                break;
+            case FILE_ACTION_RENAMED_NEW_NAME:
+                wprintf(L"[Client Watcher] File Renamed (New Name): %.*s\n", (int)(next->FileNameLength / sizeof(WCHAR)), next->FileName);
+                break;
+            default:
+                wprintf(L"[Client Watcher] Unknown Action on: %.*s\n", (int)(next->FileNameLength / sizeof(WCHAR)), next->FileName);
+                break;
+            }
+
             std::wstring fullPath(_path);
             fullPath.append(L"\\");
             fullPath.append(std::wstring_view(next->FileName, next->FileNameLength / sizeof(wchar_t)));

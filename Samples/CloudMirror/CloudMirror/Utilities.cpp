@@ -116,7 +116,16 @@ void Utilities::ApplyCustomStateToPlaceholderFile(PCWSTR path, PCWSTR filename, 
         fullPath.append(L"\\");
         fullPath.append(filename);
 
-        winrt::IStorageItem item = winrt::StorageFile::GetFileFromPathAsync(fullPath).get();
+        DWORD attributes = GetFileAttributesW(fullPath.c_str());
+        winrt::IStorageItem item = nullptr;
+        if (attributes & FILE_ATTRIBUTE_DIRECTORY)
+        {
+            item = winrt::StorageFolder::GetFolderFromPathAsync(fullPath).get();
+        }
+        else
+        {
+            item = winrt::StorageFile::GetFileFromPathAsync(fullPath).get();
+        }
         winrt::StorageProviderItemProperties::SetAsync(item, { prop }).get();
     }
     catch (...)
